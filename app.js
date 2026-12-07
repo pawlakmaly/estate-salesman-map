@@ -21,6 +21,7 @@ const POI_TYPES = [
   { id: 'playground',   label: 'Playgrounds',       key: 'leisure',  val: 'playground',     color: '#6ab04c', defaultOn: false },
   { id: 'hotel',        label: 'Hotels',            key: 'tourism',  val: 'hotel',          color: '#c0392b', defaultOn: false },
   { id: 'coworking',    label: 'Coworking Spaces',  key: 'office',   val: 'coworking',      color: '#a44ac2', defaultOn: false },
+  { id: 'office_building', label: 'Office Buildings', key: 'building', val: 'office',        color: '#455a64', defaultOn: false, includeRelations: true },
   { id: 'bank',         label: 'Banks',             key: 'amenity',  val: 'bank',           color: '#2980b9', defaultOn: false },
   { id: 'bus_stop',     label: 'Bus Stops',         key: 'highway',  val: 'bus_stop',       color: '#8e44ad', defaultOn: false },
   { id: 'tram_stop',    label: 'Tram Stops',        key: 'railway',  val: 'tram_stop',      color: '#5f27cd', defaultOn: false },
@@ -207,7 +208,8 @@ function buildOverpassQuery(selectedPois, lat, lon, range, shape) {
     .map(
       (poi) =>
         `node["${poi.key}"="${poi.val}"]${filter};\n` +
-        `  way["${poi.key}"="${poi.val}"]${filter};`
+        `  way["${poi.key}"="${poi.val}"]${filter};` +
+        (poi.includeRelations ? `\n  relation["${poi.key}"="${poi.val}"]${filter};` : '')
     )
     .join('\n  ');
 

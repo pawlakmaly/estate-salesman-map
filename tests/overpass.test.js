@@ -129,6 +129,34 @@ test('coworking search includes nodes and ways', () => {
   assert.match(query, /way\["office"="coworking"\]\(around:500,52,13\)/);
 });
 
+test('office building search includes relation results with a centre', async () => {
+  let query = '';
+  const app = createApp(async (url, options) => {
+    query = decodeURIComponent(options.body);
+    return { ok: true, json: async () => ({ elements: [{
+      type: 'relation',
+      id: 20455629,
+      center: { lat: 52.5162, lon: 13.4155 },
+      tags: { building: 'office', name: 'Schicklerhaus' },
+    }] }) };
+  });
+  app.document.querySelectorAll = () => [{ value: 'office_building' }];
+  app.recorded = [];
+  vm.runInContext(`
+    state.center = [52.5159611, 13.4169199];
+    addMarker = (lat, lon, poi, tags) => recorded.push({ lat, lon, id: poi.id, name: tags.name });
+    buildLegend = () => {};
+  `, app);
+
+  await app.fetchPOIs();
+  assert.match(query, /relation\["building"="office"\]\(around:1000,52\.5159611,13\.4169199\)/);
+  assert.equal(app.recorded.length, 1);
+  assert.equal(app.recorded[0].name, 'Schicklerhaus');
+  assert.equal(app.recorded[0].id, 'office_building');
+  assert.equal(app.recorded[0].lat, 52.5162);
+  assert.equal(app.document.getElementById('status-msg').textContent, 'Found 1 POI.');
+});
+
 test('changing settings prevents an older search from restoring stale markers', async () => {
   for (const oldResponseFirst of [true, false]) {
     const pending = [];
