@@ -42,3 +42,11 @@ POI searches use Overpass API. If the primary server fails or times out, the
 app retries using the public OpenStreetMap France Overpass server. The selected
 coordinates and search area are sent to the server processing the query.
 Both services are best-effort; try again later if neither is available.
+
+Café Grandaire and Nafora Café at Voltairestraße 11, Berlin, are local
+exceptions shown under Cafés. Their shared position is the approximate OSM
+building location, not the locations of their entrances. They are omitted if
+a nearby OSM café with the same name is found; review these exceptions when
+OSM data changes. Sources: [Café Grandaire](https://grandairecoffee.de/en),
+[Nafora Café](https://naforacafe.com/), and the
+[OSM building](https://www.openstreetmap.org/way/625662919).
