@@ -6,6 +6,12 @@ Search areas can be set by distance or estimated walking time. Walking time is
 converted at 4 km/h (about 67 m/min) and shown as a straight-line radius; it
 does not account for walking routes.
 
+POI categories include healthcare, fitness and sports, coworking spaces, shops,
+public transport, education and recreation. Availability depends on how places
+are tagged in OpenStreetMap; the selection is not an exhaustive list of OSM
+features. Changing the location, area or POI types clears previous results;
+select Find POIs again to search with the new settings.
+
 ## Run locally
 
 Do not open `index.html` directly via `file://`.
@@ -27,3 +33,10 @@ It requires an internet connection and a valid HTTP Referer, so serve the app
 over HTTP(S) and do not configure a referrer policy that suppresses it.
 The public tile service is best-effort and subject to the
 [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+
+## POI data
+
+POI searches use Overpass API. If the primary server fails or times out, the
+app retries using the public OpenStreetMap France Overpass server. The selected
+coordinates and search area are sent to the server processing the query.
+Both services are best-effort; try again later if neither is available.

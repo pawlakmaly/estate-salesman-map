@@ -10,20 +10,36 @@ const POI_TYPES = [
   { id: 'atm',          label: 'ATMs',              key: 'amenity',  val: 'atm',            color: '#2ecc71', defaultOn: true  },
   { id: 'cafe',         label: 'Cafés',             key: 'amenity',  val: 'cafe',           color: '#e67e22', defaultOn: false },
   { id: 'hospital',     label: 'Hospitals',         key: 'amenity',  val: 'hospital',       color: '#9b59b6', defaultOn: false },
+  { id: 'clinic',       label: 'Medical Clinics',   key: 'amenity',  val: 'clinic',         color: '#d63060', defaultOn: false },
+  { id: 'doctors',      label: 'Doctors',           key: 'amenity',  val: 'doctors',        color: '#b83280', defaultOn: false },
+  { id: 'dentist',      label: 'Dentists',          key: 'amenity',  val: 'dentist',        color: '#8854d0', defaultOn: false },
   { id: 'pharmacy',     label: 'Pharmacies',        key: 'amenity',  val: 'pharmacy',       color: '#1abc9c', defaultOn: false },
   { id: 'supermarket',  label: 'Supermarkets',      key: 'shop',     val: 'supermarket',    color: '#f39c12', defaultOn: false },
+  { id: 'convenience',  label: 'Convenience Stores', key: 'shop',    val: 'convenience',    color: '#d68910', defaultOn: false },
+  { id: 'bakery',       label: 'Bakeries',          key: 'shop',     val: 'bakery',         color: '#a65e2e', defaultOn: false, singular: 'Bakery' },
   { id: 'park',         label: 'Parks',             key: 'leisure',  val: 'park',           color: '#27ae60', defaultOn: false },
+  { id: 'playground',   label: 'Playgrounds',       key: 'leisure',  val: 'playground',     color: '#6ab04c', defaultOn: false },
   { id: 'hotel',        label: 'Hotels',            key: 'tourism',  val: 'hotel',          color: '#c0392b', defaultOn: false },
+  { id: 'coworking',    label: 'Coworking Spaces',  key: 'office',   val: 'coworking',      color: '#a44ac2', defaultOn: false },
   { id: 'bank',         label: 'Banks',             key: 'amenity',  val: 'bank',           color: '#2980b9', defaultOn: false },
   { id: 'bus_stop',     label: 'Bus Stops',         key: 'highway',  val: 'bus_stop',       color: '#8e44ad', defaultOn: false },
+  { id: 'tram_stop',    label: 'Tram Stops',        key: 'railway',  val: 'tram_stop',      color: '#5f27cd', defaultOn: false },
+  { id: 'station',      label: 'Train Stations',    key: 'railway',  val: 'station',        color: '#34495e', defaultOn: false },
   { id: 'fuel',         label: 'Petrol Stations',   key: 'amenity',  val: 'fuel',           color: '#d35400', defaultOn: false },
-  { id: 'gym',          label: 'Gyms',              key: 'leisure',  val: 'fitness_centre', color: '#16a085', defaultOn: false },
+  { id: 'gym',          label: 'Fitness Centres',   key: 'leisure',  val: 'fitness_centre', color: '#16a085', defaultOn: false },
+  { id: 'sports_centre', label: 'Sports Centres',   key: 'leisure',  val: 'sports_centre',  color: '#0984e3', defaultOn: false },
+  { id: 'swimming_pool', label: 'Swimming Pools',   key: 'leisure',  val: 'swimming_pool',  color: '#00a8cc', defaultOn: false },
   { id: 'post_office',  label: 'Post Offices',      key: 'amenity',  val: 'post_office',    color: '#7f8c8d', defaultOn: false },
   { id: 'kindergarten', label: 'Kindergartens',     key: 'amenity',  val: 'kindergarten',   color: '#fd79a8', defaultOn: false },
   { id: 'library',      label: 'Libraries',         key: 'amenity',  val: 'library',        color: '#6c5ce7', defaultOn: false },
 ];
 
 const WALKING_SPEED_METERS_PER_MINUTE = 4000 / 60;
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.openstreetmap.fr/api/interpreter',
+];
+const OVERPASS_REQUEST_TIMEOUT_MS = 35000;
 
 // ── Application state ─────────────────────────────────────────────────────────
 const state = {
@@ -35,6 +51,7 @@ const state = {
   areaLayer:  null,
   centerPin:  null,
   poiCounts:  {},
+  activeSearch: null,
 };
 
 // ── DOM refs ──────────────────────────────────────────────────────────────────
@@ -114,6 +131,7 @@ async function searchLocation() {
 
 // ── Set map centre and refresh overlay ───────────────────────────────────────
 function setCenter(lat, lon) {
+  invalidatePoiResults();
   state.center = [lat, lon];
   state.map.setView([lat, lon], 15);
   findBtn.disabled = false;
@@ -196,6 +214,39 @@ function buildOverpassQuery(selectedPois, lat, lon, range, shape) {
   return `[out:json][timeout:30];\n(\n  ${statements}\n);\nout center;`;
 }
 
+async function requestOverpass(query, signal) {
+  const errors = [];
+  for (const [index, endpoint] of OVERPASS_ENDPOINTS.entries()) {
+    if (signal?.aborted) throw new DOMException('Search cancelled', 'AbortError');
+    if (index > 0) showStatus('Overpass server unavailable; trying another server…', 'loading');
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(() => controller.abort(), OVERPASS_REQUEST_TIMEOUT_MS);
+    try {
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query),
+        signal: controller.signal,
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      if (!Array.isArray(data.elements) || data.remark) {
+        throw new Error(data.remark || 'Invalid response');
+      }
+      return data;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      errors.push(`${new URL(endpoint).hostname}: ${err.name === 'AbortError' ? 'request timed out' : err.message}`);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    }
+  }
+  throw new Error(`Overpass servers unavailable (${errors.join('; ')}). Please try again later.`);
+}
+
 // ── Fetch POIs from Overpass API ──────────────────────────────────────────────
 async function fetchPOIs() {
   const checkedIds = [...document.querySelectorAll('#poi-list input:checked')].map(
@@ -214,19 +265,17 @@ async function fetchPOIs() {
 
   showStatus('Fetching POI data…', 'loading');
   findBtn.disabled = true;
+  state.activeSearch?.abort();
+  const search = new AbortController();
+  state.activeSearch = search;
   clearMarkers();
 
   const [lat, lon] = state.center;
   const query = buildOverpassQuery(selectedPois, lat, lon, state.range, state.shape);
 
   try {
-    const resp = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'data=' + encodeURIComponent(query),
-    });
-    if (!resp.ok) throw new Error(`Overpass API returned HTTP ${resp.status}`);
-    const data = await resp.json();
+    const data = await requestOverpass(query, search.signal);
+    if (state.activeSearch !== search) return;
 
     // Reset counts
     state.poiCounts = {};
@@ -251,9 +300,12 @@ async function fetchPOIs() {
     showStatus(`Found ${total} POI${total !== 1 ? 's' : ''}.`, 'success');
     buildLegend(selectedPois);
   } catch (err) {
-    showStatus('Error: ' + err.message, 'error');
+    if (state.activeSearch === search) showStatus('Error: ' + err.message, 'error');
   } finally {
-    findBtn.disabled = false;
+    if (state.activeSearch === search) {
+      state.activeSearch = null;
+      findBtn.disabled = !state.center;
+    }
   }
 }
 
@@ -269,7 +321,7 @@ function createPoiIcon(color) {
 }
 
 function addMarker(lat, lon, poi, tags) {
-  const name    = tags?.name || poi.label.replace(/s$/, '');
+  const name    = tags?.name || poi.singular || poi.label.replace(/s$/, '');
   const address = [tags?.['addr:street'], tags?.['addr:housenumber']]
     .filter(Boolean)
     .join(' ');
@@ -290,6 +342,15 @@ function clearMarkers() {
   state.markers.forEach((m) => state.map.removeLayer(m));
   state.markers = [];
   legendDiv.classList.add('hidden');
+}
+
+function invalidatePoiResults() {
+  const hadResults = state.markers.length > 0 || state.activeSearch !== null;
+  state.activeSearch?.abort();
+  state.activeSearch = null;
+  clearMarkers();
+  findBtn.disabled = !state.center;
+  if (hadResults) showStatus('Search settings changed. Click Find POIs to update.', '');
 }
 
 function escapeHtml(str) {
@@ -337,6 +398,7 @@ locationInput.addEventListener('keydown', (e) => {
 findBtn.addEventListener('click', fetchPOIs);
 
 rangeSelect.addEventListener('change', () => {
+  invalidatePoiResults();
   const selectedOption = rangeSelect.selectedOptions[0];
   const value = Number(selectedOption.value);
   state.range = selectedOption.dataset.unit === 'minutes'
@@ -347,10 +409,13 @@ rangeSelect.addEventListener('change', () => {
 
 document.querySelectorAll('input[name="shape"]').forEach((radio) => {
   radio.addEventListener('change', () => {
+    invalidatePoiResults();
     state.shape = radio.value;
     drawArea();
   });
 });
+
+poiListDiv.addEventListener('change', invalidatePoiResults);
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 buildPoiList();
