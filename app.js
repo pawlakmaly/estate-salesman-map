@@ -24,6 +24,11 @@ const POI_TYPES = [
 ];
 
 const WALKING_SPEED_METERS_PER_MINUTE = 4000 / 60;
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.openstreetmap.fr/api/interpreter',
+];
+const OVERPASS_REQUEST_TIMEOUT_MS = 35000;
 
 // ── Application state ─────────────────────────────────────────────────────────
 const state = {
@@ -196,6 +201,34 @@ function buildOverpassQuery(selectedPois, lat, lon, range, shape) {
   return `[out:json][timeout:30];\n(\n  ${statements}\n);\nout center;`;
 }
 
+async function requestOverpass(query) {
+  const errors = [];
+  for (const [index, endpoint] of OVERPASS_ENDPOINTS.entries()) {
+    if (index > 0) showStatus('Overpass server unavailable; trying another server…', 'loading');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), OVERPASS_REQUEST_TIMEOUT_MS);
+    try {
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query),
+        signal: controller.signal,
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      if (!Array.isArray(data.elements) || data.remark) {
+        throw new Error(data.remark || 'Invalid response');
+      }
+      return data;
+    } catch (err) {
+      errors.push(`${new URL(endpoint).hostname}: ${err.name === 'AbortError' ? 'request timed out' : err.message}`);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw new Error(`Overpass servers unavailable (${errors.join('; ')}). Please try again later.`);
+}
+
 // ── Fetch POIs from Overpass API ──────────────────────────────────────────────
 async function fetchPOIs() {
   const checkedIds = [...document.querySelectorAll('#poi-list input:checked')].map(
@@ -220,13 +253,7 @@ async function fetchPOIs() {
   const query = buildOverpassQuery(selectedPois, lat, lon, state.range, state.shape);
 
   try {
-    const resp = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'data=' + encodeURIComponent(query),
-    });
-    if (!resp.ok) throw new Error(`Overpass API returned HTTP ${resp.status}`);
-    const data = await resp.json();
+    const data = await requestOverpass(query);
 
     // Reset counts
     state.poiCounts = {};

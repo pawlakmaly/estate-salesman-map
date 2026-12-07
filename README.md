@@ -27,3 +27,10 @@ It requires an internet connection and a valid HTTP Referer, so serve the app
 over HTTP(S) and do not configure a referrer policy that suppresses it.
 The public tile service is best-effort and subject to the
 [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+
+## POI data
+
+POI searches use Overpass API. If the primary server fails or times out, the
+app retries using the public OpenStreetMap France Overpass server. The selected
+coordinates and search area are sent to the server processing the query.
+Both services are best-effort; try again later if neither is available.
