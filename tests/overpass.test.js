@@ -21,7 +21,19 @@ function createApp(fetch, timeout = setTimeout) {
     }
     return elements.get(id);
   }
-  const map = { setView() { return this; }, on() {}, removeLayer() {} };
+  const map = {
+    setView() { return this; },
+    on() {},
+    removeLayer() {},
+    distance(a, b) {
+      const radians = Math.PI / 180;
+      const dLat = (b[0] - a[0]) * radians;
+      const dLon = (b[1] - a[1]) * radians;
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * radians) *
+        Math.cos(b[0] * radians) * Math.sin(dLon / 2) ** 2;
+      return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    },
+  };
   const context = vm.createContext({
     document: {
       getElementById: getElement,
@@ -155,6 +167,83 @@ test('office building search includes relation results with a centre', async () 
   assert.equal(app.recorded[0].id, 'office_building');
   assert.equal(app.recorded[0].lat, 52.5162);
   assert.equal(app.document.getElementById('status-msg').textContent, 'Found 1 POI.');
+});
+
+test('local cafés respect category, area shape and walking range', async () => {
+  for (const [selected, shape, range, expected] of [
+    ['cafe', 'circle', 333, 2],
+    ['cafe', 'circle', 200, 0],
+    ['cafe', 'square', 333, 2],
+    ['cafe', 'square', 200, 0],
+    ['restaurant', 'circle', 333, 0],
+  ]) {
+    const app = createApp(async () => ({ ok: true, json: async () => ({ elements: [] }) }));
+    app.document.querySelectorAll = () => [{ value: selected }];
+    app.recorded = [];
+    vm.runInContext(`
+      state.center = [52.5159611, 13.4169199];
+      state.shape = '${shape}';
+      state.range = ${range};
+      addMarker = (lat, lon, poi, tags, options) => recorded.push({ name: tags.name, options });
+      buildLegend = () => {};
+    `, app);
+    await app.fetchPOIs();
+    assert.equal(app.recorded.length, expected, `${selected}, ${shape}, ${range}`);
+    if (expected) {
+      assert.equal(app.recorded[0].options.approximate, true);
+      assert.notEqual(app.recorded[0].options.offset, app.recorded[1].options.offset);
+      assert.equal(app.document.getElementById('status-msg').textContent, 'Found 2 POIs.');
+    }
+  }
+
+  for (const [shape, expected] of [['circle', 0], ['square', 2]]) {
+    const app = createApp(async () => ({ ok: true, json: async () => ({ elements: [] }) }));
+    app.document.querySelectorAll = () => [{ value: 'cafe' }];
+    app.recorded = [];
+    vm.runInContext(`
+      state.center = [52.51668, 13.41437];
+      state.shape = '${shape}';
+      state.range = 200;
+      addMarker = (lat, lon, poi, tags) => recorded.push(tags.name);
+      buildLegend = () => {};
+    `, app);
+    await app.fetchPOIs();
+    assert.equal(app.recorded.length, expected, `corner of ${shape}`);
+  }
+});
+
+test('a nearby matching OSM café replaces the local exception', async () => {
+  const app = createApp(async () => ({ ok: true, json: async () => ({ elements: [{
+    lat: 52.5180284, lon: 13.4165818, tags: { amenity: 'cafe', name: 'Cafe Grandaire' },
+  }] }) }));
+  app.document.querySelectorAll = () => [{ value: 'cafe' }];
+  app.recorded = [];
+  vm.runInContext(`
+    state.center = [52.5159611, 13.4169199];
+    addMarker = (lat, lon, poi, tags, options) => recorded.push({ name: tags.name, options });
+    buildLegend = () => {};
+  `, app);
+  await app.fetchPOIs();
+
+  assert.equal(app.recorded.length, 2);
+  assert.equal(app.recorded[0].name, 'Cafe Grandaire');
+  assert.equal(app.recorded[0].options, undefined);
+  assert.equal(app.recorded[1].name, 'Nafora Café');
+});
+
+test('a distant OSM café with the same name does not hide a local exception', async () => {
+  const app = createApp(async () => ({ ok: true, json: async () => ({ elements: [{
+    lat: 52.5164, lon: 13.4165818, tags: { amenity: 'cafe', name: 'Café Grandaire' },
+  }] }) }));
+  app.document.querySelectorAll = () => [{ value: 'cafe' }];
+  app.recorded = [];
+  vm.runInContext(`
+    state.center = [52.5159611, 13.4169199];
+    addMarker = (lat, lon, poi, tags) => recorded.push(tags.name);
+    buildLegend = () => {};
+  `, app);
+  await app.fetchPOIs();
+  assert.equal(app.recorded.length, 3);
 });
 
 test('changing settings prevents an older search from restoring stale markers', async () => {

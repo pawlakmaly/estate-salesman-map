@@ -36,6 +36,10 @@ const POI_TYPES = [
 ];
 
 const WALKING_SPEED_METERS_PER_MINUTE = 4000 / 60;
+const LOCAL_CAFES = [
+  { name: 'Café Grandaire', lat: 52.5180284, lon: 13.4165818, offset: -12 },
+  { name: 'Nafora Café',    lat: 52.5180284, lon: 13.4165818, offset:  12 },
+];
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.openstreetmap.fr/api/interpreter',
@@ -193,6 +197,16 @@ function computeSquareBounds(lat, lon, r) {
   ];
 }
 
+function normalizePoiName(name) {
+  return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}
+
+function isInSearchArea(lat, lon, center, range, shape) {
+  if (shape === 'circle') return state.map.distance(center, [lat, lon]) <= range;
+  const [[south, west], [north, east]] = computeSquareBounds(center[0], center[1], range);
+  return lat >= south && lat <= north && lon >= west && lon <= east;
+}
+
 // ── Build Overpass QL query ───────────────────────────────────────────────────
 function buildOverpassQuery(selectedPois, lat, lon, range, shape) {
   let filter;
@@ -298,6 +312,28 @@ async function fetchPOIs() {
       state.poiCounts[matched.id] += 1;
     });
 
+    const cafe = selectedPois.find((poi) => poi.id === 'cafe');
+    if (cafe) {
+      LOCAL_CAFES.forEach((local) => {
+        if (!isInSearchArea(local.lat, local.lon, [lat, lon], state.range, state.shape)) return;
+        const alreadyMapped = data.elements.some((el) => {
+          const elLat = el.lat ?? el.center?.lat;
+          const elLon = el.lon ?? el.center?.lon;
+          return el.tags?.amenity === 'cafe' && typeof el.tags.name === 'string' &&
+            normalizePoiName(el.tags.name) === normalizePoiName(local.name) &&
+            elLat != null && elLon != null &&
+            state.map.distance([elLat, elLon], [local.lat, local.lon]) <= 100;
+        });
+        if (alreadyMapped) return;
+        addMarker(local.lat, local.lon, cafe, {
+          name: local.name,
+          'addr:street': 'Voltairestraße',
+          'addr:housenumber': '11',
+        }, { approximate: true, offset: local.offset });
+        state.poiCounts[cafe.id] += 1;
+      });
+    }
+
     const total = Object.values(state.poiCounts).reduce((a, b) => a + b, 0);
     showStatus(`Found ${total} POI${total !== 1 ? 's' : ''}.`, 'success');
     buildLegend(selectedPois);
@@ -312,17 +348,17 @@ async function fetchPOIs() {
 }
 
 // ── Markers ───────────────────────────────────────────────────────────────────
-function createPoiIcon(color) {
+function createPoiIcon(color, offset = 0) {
   return L.divIcon({
     className: '',
     html: `<div class="poi-marker" style="background:${color}"></div>`,
     iconSize:    [16, 16],
-    iconAnchor:  [8, 8],
-    popupAnchor: [0, -10],
+    iconAnchor:  [8 - offset, 8],
+    popupAnchor: [offset, -10],
   });
 }
 
-function addMarker(lat, lon, poi, tags) {
+function addMarker(lat, lon, poi, tags, options = {}) {
   const name    = tags?.name || poi.singular || poi.label.replace(/s$/, '');
   const address = [tags?.['addr:street'], tags?.['addr:housenumber']]
     .filter(Boolean)
@@ -332,9 +368,10 @@ function addMarker(lat, lon, poi, tags) {
     <strong>${escapeHtml(name)}</strong>
     <br/><em style="color:#7f8c8d">${poi.label}</em>
     ${address ? `<br/><small>${escapeHtml(address)}</small>` : ''}
+    ${options.approximate ? '<br/><small>Approximate location (building)</small>' : ''}
   `.trim();
 
-  const marker = L.marker([lat, lon], { icon: createPoiIcon(poi.color) })
+  const marker = L.marker([lat, lon], { icon: createPoiIcon(poi.color, options.offset) })
     .bindPopup(popup)
     .addTo(state.map);
   state.markers.push(marker);
