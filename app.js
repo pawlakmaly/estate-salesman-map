@@ -23,6 +23,8 @@ const POI_TYPES = [
   { id: 'library',      label: 'Libraries',         key: 'amenity',  val: 'library',        color: '#6c5ce7', defaultOn: false },
 ];
 
+const WALKING_SPEED_METERS_PER_MINUTE = 4000 / 60;
+
 // ── Application state ─────────────────────────────────────────────────────────
 const state = {
   map:        null,
@@ -338,7 +340,11 @@ locationInput.addEventListener('keydown', (e) => {
 findBtn.addEventListener('click', fetchPOIs);
 
 rangeSelect.addEventListener('change', () => {
-  state.range = parseInt(rangeSelect.value, 10);
+  const selectedOption = rangeSelect.selectedOptions[0];
+  const value = Number(selectedOption.value);
+  state.range = selectedOption.dataset.unit === 'minutes'
+    ? Math.round(value * WALKING_SPEED_METERS_PER_MINUTE)
+    : value;
   drawArea();
 });
 

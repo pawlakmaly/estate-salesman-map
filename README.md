@@ -2,6 +2,10 @@
 
 Simple Leaflet app for searching POIs around a chosen location.
 
+Search areas can be set by distance or estimated walking time. Walking time is
+converted at 4 km/h (about 67 m/min) and shown as a straight-line radius; it
+does not account for walking routes.
+
 ## Run locally
 
 Do not open `index.html` directly via `file://`.
