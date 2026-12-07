@@ -49,12 +49,22 @@
       <div class="control-group">
         <label for="range-select">📏 Range</label>
         <select id="range-select">
-          <option value="500">500 m</option>
-          <option value="1000" selected>1 km</option>
-          <option value="2000">2 km</option>
-          <option value="5000">5 km</option>
-          <option value="10000">10 km</option>
+          <optgroup label="Distance">
+            <option value="500">500 m</option>
+            <option value="1000" selected>1 km</option>
+            <option value="2000">2 km</option>
+            <option value="5000">5 km</option>
+            <option value="10000">10 km</option>
+          </optgroup>
+          <optgroup label="Walking time">
+            <option value="5" data-unit="minutes">5 min (≈ 333 m)</option>
+            <option value="10" data-unit="minutes">10 min (≈ 667 m)</option>
+            <option value="15" data-unit="minutes">15 min (≈ 1 km)</option>
+            <option value="20" data-unit="minutes">20 min (≈ 1.33 km)</option>
+            <option value="30" data-unit="minutes">30 min (≈ 2 km)</option>
+          </optgroup>
         </select>
+        <p class="hint">Walking time is estimated at 4 km/h (~67 m/min) as a straight-line radius, not a route.</p>
       </div>
 
       <!-- POI types -->
