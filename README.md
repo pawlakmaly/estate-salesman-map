@@ -22,6 +22,8 @@ http://localhost:5500
 
 ## Note about map tiles
 
-The app uses CARTO basemaps (with OSM data attribution) to avoid the
-"Access blocked / Referer is required" error that can appear with direct
-usage of `tile.openstreetmap.org` in browser demos.
+The app uses OpenStreetMap's public tile server; no API key is required.
+It requires an internet connection and a valid HTTP Referer, so serve the app
+over HTTP(S) and do not configure a referrer policy that suppresses it.
+The public tile service is best-effort and subject to the
+[OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/).

@@ -50,12 +50,9 @@ const poiListDiv    = document.getElementById('poi-list');
 function initMap() {
   state.map = L.map('map').setView([52.2297, 21.0122], 13); // Warsaw default
 
-  // Use a tile provider suitable for browser apps to avoid OSM referer blocks.
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors '
-      + '&copy; <a href="https://carto.com/attributions">CARTO</a>',
-    subdomains: 'abcd',
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19,
   }).addTo(state.map);
 
