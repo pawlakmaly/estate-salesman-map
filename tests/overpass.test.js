@@ -22,7 +22,7 @@ function createApp(fetch, timeout = setTimeout) {
     return elements.get(id);
   }
   const map = {
-    setView() { return this; },
+    setView(center, zoom) { this.initialView = { center, zoom }; return this; },
     on() {},
     removeLayer() {},
     distance(a, b) {
@@ -54,6 +54,14 @@ function createApp(fetch, timeout = setTimeout) {
   vm.runInContext(source, context);
   return context;
 }
+
+test('starts the map near Golden Gate in Berlin', () => {
+  const app = createApp(async () => {});
+  const initialView = vm.runInContext('initMap(); state.map.initialView', app);
+
+  assert.deepEqual(Array.from(initialView.center), [52.515, 13.4185]);
+  assert.equal(initialView.zoom, 16);
+});
 
 test('uses the primary server when it returns POIs', async () => {
   const calls = [];

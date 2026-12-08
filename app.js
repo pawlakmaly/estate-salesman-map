@@ -70,7 +70,7 @@ const poiListDiv    = document.getElementById('poi-list');
 
 // ── Initialise Leaflet map ────────────────────────────────────────────────────
 function initMap() {
-  state.map = L.map('map').setView([52.2297, 21.0122], 13); // Warsaw default
+  state.map = L.map('map').setView([52.515, 13.4185], 16); // Golden Gate, Berlin
 
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution:
